@@ -1,0 +1,4 @@
+/target
+/out
+*.jp*g
+*.lock
