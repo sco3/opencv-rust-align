@@ -1,7 +1,10 @@
+use std::fs::create_dir_all;
 use clap::Parser;
 use opencv::prelude::*;
 use opencv::{core, imgcodecs, imgproc, photo};
 use std::io;
+use std::path::Path;
+use imgcodecs::imwrite;
 
 #[derive(Parser, Debug)]
 #[command(name = "align")]
@@ -66,15 +69,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    // 1. Создаем объект слияния
-    // Parameters: contrast_weight, saturation_weight, exposure_weight (default values are 1.0)
+    // 1. create merger
     let mut merge_mertens = photo::create_merge_mertens(1.0, 1.0, 1.0)?;
 
-    // 2. Сливаем изображения
+    // 2. merge images
     let mut hdr_result = core::Mat::default();
-    photo::MergeMertensTrait::process(&mut merge_mertens, &aligned_images, &mut hdr_result)?;
+    MergeMertensTrait::process(&mut merge_mertens, &aligned_images, &mut hdr_result)?;
 
-    // 3. Результат будет в формате 32-bit float (HDR).
+    // 3. Result is  32-bit float (HDR).
     // Чтобы сохранить или вывести на экран, его нужно "проявить" (Tone Mapping).
 
     // Create tone mapping operator to convert HDR to LDR
@@ -87,24 +89,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ldr_result.convert_to(&mut ldr_result_8u, core::CV_8UC3, 255.0, 0.0)?;
 
     // Create output directory
-    std::fs::create_dir_all(&args.output_dir).map_err(|e: io::Error| e.to_string())?;
+    create_dir_all(&args.output_dir).map_err(|e: io::Error| e.to_string())?;
 
     // Save merged result
     let params = core::Vector::<i32>::new();
     let merged_output_path = format!("{}/merged.png", args.output_dir);
     println!("Saving merged result: {}", merged_output_path);
-    imgcodecs::imwrite(&merged_output_path, &ldr_result_8u, &params)?;
+    imwrite(&merged_output_path, &ldr_result_8u, &params)?;
     for (i, aligned) in aligned_images.iter().enumerate() {
         let output_path = format!(
             "{}/aligned_{}",
             args.output_dir,
-            std::path::Path::new(&args.images[i])
+            Path::new(&args.images[i])
                 .file_name()
                 .unwrap_or_default()
                 .to_string_lossy()
         );
         println!("Saving: {}", output_path);
-        imgcodecs::imwrite(&output_path, &aligned, &params)?;
+        imwrite(&output_path, &aligned, &params)?;
     }
 
     println!("\nSuccessfully aligned {} images to '{}'", aligned_images.len(), args.output_dir);
