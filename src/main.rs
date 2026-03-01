@@ -66,11 +66,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    // 1. Создаем объект слияния
+    // Parameters: contrast_weight, saturation_weight, exposure_weight (default values are 1.0)
+    let mut merge_mertens = photo::create_merge_mertens(1.0, 1.0, 1.0)?;
+
+    // 2. Сливаем изображения
+    let mut hdr_result = core::Mat::default();
+    photo::MergeMertensTrait::process(&mut merge_mertens, &aligned_images, &mut hdr_result)?;
+
+    // 3. Результат будет в формате 32-bit float (HDR).
+    // Чтобы сохранить или вывести на экран, его нужно "проявить" (Tone Mapping).
+
+    // Create tone mapping operator to convert HDR to LDR
+    let mut tonemap = photo::create_tonemap_reinhard(1.0, 0.0, 0.0, 0.0)?;
+    let mut ldr_result = core::Mat::default();
+    tonemap.process(&hdr_result, &mut ldr_result)?;
+
+    // Convert from 32-bit float to 8-bit for saving
+    let mut ldr_result_8u = core::Mat::default();
+    ldr_result.convert_to(&mut ldr_result_8u, core::CV_8UC3, 255.0, 0.0)?;
+
     // Create output directory
     std::fs::create_dir_all(&args.output_dir).map_err(|e: io::Error| e.to_string())?;
 
-    // Save aligned images
+    // Save merged result
     let params = core::Vector::<i32>::new();
+    let merged_output_path = format!("{}/merged.png", args.output_dir);
+    println!("Saving merged result: {}", merged_output_path);
+    imgcodecs::imwrite(&merged_output_path, &ldr_result_8u, &params)?;
     for (i, aligned) in aligned_images.iter().enumerate() {
         let output_path = format!(
             "{}/aligned_{}",
